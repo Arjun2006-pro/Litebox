@@ -1,0 +1,13 @@
+.gradle/
+.idea/
+build/
+local.properties
+*.jks
+*.keystore
+*.apk
+app/src/*/assets/rootfs.zip
+app/src/*/assets/installed.txt
+app/src/*/jniLibs/
+__pycache__/
+*.pyc
+.work/
