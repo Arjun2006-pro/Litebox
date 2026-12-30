@@ -1,0 +1,64 @@
+name: LiteBox Android
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, armv7]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        id: runtime
+        with:
+          path: |
+            app/src/${{ matrix.arch }}/assets
+            app/src/${{ matrix.arch }}/jniLibs
+          key: alpine-v1-${{ matrix.arch }}-${{ hashFiles('guest/**', 'tools/**') }}
+      - uses: docker/setup-qemu-action@v3
+        if: steps.runtime.outputs.cache-hit != 'true'
+        with:
+          platforms: arm64,arm
+      - name: Build PRoot bundle and test the desktop
+        if: steps.runtime.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y patchelf
+          bash tools/runtime.sh "${{ matrix.arch }}"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Compile Android app
+        if: hashFiles('app/build.gradle.kts') != ''
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest
+          mkdir -p dist
+          apk="dist/LiteBox-${{ matrix.arch }}.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$apk" | grep -E '^(package|launchable-activity|native-code|targetSdkVersion|sdkVersion):'
+          python3 tools/verify.py "$apk" "${{ matrix.arch }}"
+          sha256sum "$apk"
+        env:
+          ORG_GRADLE_PROJECT_liteboxAbi: ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('app/build.gradle.kts') != ''
+        with:
+          name: LiteBox-${{ matrix.arch }}
+          path: dist/*.apk
+          compression-level: 0
+          if-no-files-found: error
