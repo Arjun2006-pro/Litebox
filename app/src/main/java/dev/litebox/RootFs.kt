@@ -6,7 +6,6 @@ import android.system.Os
 import android.system.OsConstants
 import java.io.File
 import java.io.FilterInputStream
-import java.io.InputStream
 import java.util.zip.ZipInputStream
 import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
@@ -62,7 +61,7 @@ class RootFs(private val context: Context) {
                     val entry = zip.nextEntry ?: break
                     val path = File(staging,entryName(entry.name))
                     when (entry.name[0]) {
-                        'd' -> { if (!path.isDirectory) check(path.mkdirs()) }
+                        'd' -> { if (!path.isDirectory) check(path.mkdirs()) { "Cannot create " + path.name } }
                         'l' -> {
                             val target = zip.readBytes().toString(Charsets.UTF_8)
                             links.add(path to target)
@@ -88,8 +87,9 @@ class RootFs(private val context: Context) {
                 path.parentFile!!.mkdirs()
                 Os.symlink(target,path.path)
             }
-            check(File(staging,"usr/bin/Xvnc").canExecute())
-            check(File(staging,"bin/busybox").canExecute())
+            check(File(staging,"usr/bin/Xvnc").isFile) { "Xvnc was not extracted" }
+            check(File(staging,"bin/busybox").isFile) { "BusyBox was not extracted" }
+            desktopDefaults(staging)
             File(staging,".litebox-ready").writeText(BuildConfig.ABI)
             if (root.exists()) visit(root,true)
             check(staging.renameTo(root))
@@ -107,9 +107,12 @@ class RootFs(private val context: Context) {
         val file = File(etc,"resolv.conf")
         val fd = Os.open(file.path, OsConstants.O_NOFOLLOW or OsConstants.O_WRONLY or
             OsConstants.O_CREAT or OsConstants.O_TRUNC,384)
-        java.io.FileOutputStream(fd).use { out ->
-            for (addr in names) out.write(("nameserver " + addr.hostAddress + "\n").toByteArray())
+        try {
+            val data = names.joinToString("") { "nameserver " + it.hostAddress + "\n" }.toByteArray()
+            var offset = 0
+            while (offset < data.size) offset += Os.write(fd,data,offset,data.size-offset)
+        } finally {
+            Os.close(fd)
         }
-        runCatching { Os.close(fd) }
     }
 }

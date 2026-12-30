@@ -52,7 +52,16 @@ try:
     ps=adb("shell","ps","-A").decode()
     print("\n".join(line for line in ps.splitlines() if re.search("Xvnc|icewm|pcmanfm|mousepad|proot",line,re.I)))
     assert "mousepad" in ps.lower() and "pcmanfm" in ps.lower()
+    import struct
+    def dimensions(filename):
+        return struct.unpack(">II",(out/filename).read_bytes()[16:24])
+    width,height=dimensions("desktop.png")
+    assert width>height,"Desktop did not switch to landscape"
+    adb("shell","input","text","LiteBox")
+    time.sleep(2)
+    screen("typed")
     until("Stop")
+    until("Stop sandbox?",15,False)
     until("Stop")
     until("Start Sandbox",30,False)
     time.sleep(3)

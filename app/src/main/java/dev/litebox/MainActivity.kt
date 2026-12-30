@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.ActivityManager
 import android.content.Context
 import android.content.pm.PackageManager
+import android.content.pm.ActivityInfo
 import android.os.Build
 import android.os.Bundle
 import android.text.format.Formatter
@@ -62,9 +63,13 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(state.active) {
                 val all=WindowInsetsCompat.Type.systemBars()
                 if(state.active) {
+                    requestedOrientation=ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                     bars.systemBarsBehavior=WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                     bars.hide(all)
-                } else bars.show(all)
+                } else {
+                    requestedOrientation=ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                    bars.show(all)
+                }
             }
             MaterialTheme(colorScheme=themes) {
                 Surface(Modifier.fillMaxSize(),color=ink) {
@@ -105,7 +110,7 @@ class MainActivity : ComponentActivity() {
     Box(Modifier.fillMaxSize().safeDrawingPadding(),contentAlignment=Alignment.TopCenter) {
         Column(Modifier.widthIn(max=560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(22.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically) {
-                Image(painterResource(R.drawable.ic_litebox),null,Modifier.size(44.dp))
+                Image(painterResource(R.drawable.box_mark),null,Modifier.size(44.dp))
                 Text("LiteBox",fontWeight=FontWeight.Bold,fontSize=26.sp)
                 Spacer(Modifier.weight(1f))
                 Text(if(settings) "SETTINGS" else "ALPINE  3.22",color=mint,fontSize=11.sp,letterSpacing=1.sp)
@@ -184,7 +189,7 @@ class MainActivity : ComponentActivity() {
                 }
                 Spacer(Modifier.height(14.dp))
                 if(!manager.supported) Text("Unsupported CPU. This build requires "+BuildConfig.ABI+".",color=warn)
-                else Caption(if(state.ready) "Save before leaving the desktop. Closing LiteBox stops Linux."
+                else Caption(if(state.ready) "Rotate your phone for the desktop. Save before leaving LiteBox."
                     else "First start unpacks the included desktop. Allow at least 1 GB of free space.")
             }
         }
@@ -254,23 +259,27 @@ class MainActivity : ComponentActivity() {
     var stop by remember {mutableStateOf(false)}
     val keyboard=LocalSoftwareKeyboardController.current
     val ime=WindowInsets.ime.getBottom(LocalDensity.current)>0
+    val controlsHeight=if(compact) 36.dp else 48.dp
     BackHandler { if(drawer) drawer=false else if(ime) keyboard?.hide() else stop=true }
     Box(Modifier.fillMaxSize().background(Color.Black).imePadding()) {
-        AndroidView(factory={view},modifier=Modifier.fillMaxSize())
-        Surface(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(6.dp),
+        AndroidView(factory={view},modifier=Modifier.fillMaxSize().padding(bottom=controlsHeight))
+        Surface(Modifier.align(Alignment.BottomCenter).padding(horizontal=4.dp).height(controlsHeight),
             color=ink.copy(alpha=.96f),shape=RoundedCornerShape(22.dp),tonalElevation=3.dp) {
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically) {
+            Row(Modifier.padding(horizontal=3.dp),verticalAlignment=Alignment.CenterVertically) {
                 Tool(if(compact) "Tools" else "−") { compact=!compact }
                 if(!compact) {
-                    Tool("Apps") {drawer=true}
-                    Tool(if(ime) "Hide keys" else "Keyboard") { if(ime) keyboard?.hide() else view.keyboard() }
-                    Tool(if(pad) "Trackpad" else "Touch",pad) {pad=!pad; view.trackpad=pad}
-                    Tool("Ctrl",ctrl) { ctrl=!ctrl; view.ctrl=ctrl }
-                    Tool("Alt",alt) { alt=!alt; view.alt=alt }
-                    Tool("Esc") {view.press(0xff1b)}
-                    Tool("Tab") {view.press(0xff09)}
-                    Tool("Stop",danger=true) {stop=true}
+                    Row(Modifier.weight(1f,fill=false).horizontalScroll(rememberScrollState()),
+                        verticalAlignment=Alignment.CenterVertically) {
+                        Tool("Apps") {drawer=true}
+                        Tool(if(ime) "Hide keys" else "Keyboard") { if(ime) keyboard?.hide() else view.keyboard() }
+                        Tool(if(pad) "Trackpad" else "Touch",pad) {pad=!pad; view.trackpad=pad}
+                        Tool("Ctrl",ctrl) { ctrl=!ctrl; view.ctrl=ctrl }
+                        Tool("Alt",alt) { alt=!alt; view.alt=alt }
+                        Tool("Esc") {view.press(0xff1b)}
+                        Tool("Tab") {view.press(0xff09)}
+                    }
                 }
+                Tool("Stop",danger=true) {stop=true}
             }
         }
         if(drawer) {
@@ -295,7 +304,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable private fun Tool(label: String,selected: Boolean=false,danger: Boolean=false,action: ()->Unit) {
-    TextButton(onClick=action,contentPadding=PaddingValues(horizontal=10.dp),
+    TextButton(onClick=action,contentPadding=PaddingValues(horizontal=7.dp),
         modifier=Modifier.defaultMinSize(minWidth=46.dp).height(46.dp),
         colors=ButtonDefaults.textButtonColors(containerColor=if(selected) mint else Color.Transparent,
             contentColor=if(danger) warn else if(selected) ink else white)) {
