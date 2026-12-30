@@ -13,6 +13,7 @@ def screen(name):
 def until(text, timeout=60, tap=True):
     deadline=time.monotonic()+timeout
     last=[]
+    scrolled=False
     while time.monotonic()<deadline:
         result=adb("exec-out","uiautomator","dump","/dev/tty")
         if b"</hierarchy>" not in result:
@@ -30,6 +31,13 @@ def until(text, timeout=60, tap=True):
                     l,t,r,b=map(int,re.findall(r"\d+",el.get("bounds")))
                     adb("shell","input","tap",str((l+r)//2),str((t+b)//2))
                 return
+        # The emulator may retain landscape after the Activity unlocks rotation.
+        if text=="Start Sandbox" and not scrolled and "Alpine Linux" in labels:
+            import struct
+            frame=adb("exec-out","screencap","-p")
+            w,h=struct.unpack(">II",frame[16:24])
+            adb("shell","input","swipe",str(w//2),str(h*8//10),str(w//2),str(h*3//10),"400")
+            scrolled=True
         time.sleep(1)
     raise RuntimeError("Could not find "+text)
 

@@ -2,6 +2,10 @@ name: LiteBox Android
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'ci/**'
+      - 'README.md'
+      - '.github/workflows/emulator.yml'
   workflow_dispatch:
 permissions:
   contents: read
