@@ -57,6 +57,14 @@ try:
         return struct.unpack(">II",(out/filename).read_bytes()[16:24])
     width,height=dimensions("desktop.png")
     assert width>height,"Desktop did not switch to landscape"
+    # The test AVD reports 640x320. Tap inside the editor before opening the IME.
+    adb("shell","input","tap",str(int(width*.61)),str(int(height*.41)))
+    until("Zoom")
+    until("Fit",15,False)
+    screen("zoom")
+    until("Fit")
+    until("Keyboard")
+    time.sleep(1)
     adb("shell","input","text","LiteBox")
     time.sleep(2)
     screen("typed")

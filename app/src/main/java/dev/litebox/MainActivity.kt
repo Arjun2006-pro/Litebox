@@ -255,6 +255,7 @@ class MainActivity : ComponentActivity() {
     var drawer by remember {mutableStateOf(false)}
     var ctrl by remember {mutableStateOf(false)}
     var alt by remember {mutableStateOf(false)}
+    var zoom by remember {mutableStateOf(false)}
     var pad by remember {mutableStateOf(false)}
     var stop by remember {mutableStateOf(false)}
     val keyboard=LocalSoftwareKeyboardController.current
@@ -273,6 +274,7 @@ class MainActivity : ComponentActivity() {
                         Tool("Apps") {drawer=true}
                         Tool(if(ime) "Hide keys" else "Keyboard") { if(ime) keyboard?.hide() else view.keyboard() }
                         Tool(if(pad) "Trackpad" else "Touch",pad) {pad=!pad; view.trackpad=pad}
+                        Tool(if(zoom) "Fit" else "Zoom",zoom) { zoom=!zoom; view.zoom(zoom) }
                         Tool("Ctrl",ctrl) { ctrl=!ctrl; view.ctrl=ctrl }
                         Tool("Alt",alt) { alt=!alt; view.alt=alt }
                         Tool("Esc") {view.press(0xff1b)}
@@ -292,7 +294,7 @@ class MainActivity : ComponentActivity() {
                             Text(label,Modifier.weight(1f)); Text("↗")
                         }
                     }
-                    Caption("Tap to click. Hold to right-click. Scroll with two fingers. In trackpad mode, double-tap and drag to move a window.")
+                    Caption("Tap to click. Hold to right-click. Two fingers scroll or pan a zoomed view. In trackpad mode, double-tap and drag to move a window.")
                 }
             }
         }

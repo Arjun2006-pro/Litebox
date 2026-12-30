@@ -10,10 +10,15 @@ import kotlin.math.*
 class ScreenBuffer : FrameSink {
     @Volatile var w=1280
     @Volatile var h=720
+    @Volatile var zoomed=false
+    @Volatile private var centerX=0.5f
+    @Volatile private var centerY=0.5f
     private var frame: Bitmap?=null
     @Volatile var output: SurfaceHolder?=null
     private val paint=Paint(Paint.FILTER_BITMAP_FLAG)
     @Synchronized override fun resize(w: Int,h: Int) {
+        zoomed=false
+        centerX=.5f; centerY=.5f
         this.w=w
         this.h=h
         release()
@@ -35,11 +40,26 @@ class ScreenBuffer : FrameSink {
             }
         } finally { runCatching { out.unlockCanvasAndPost(canvas) } }
     }
+    // The IME can leave a thin strip of screen. Keep native-width content there.
     fun fit(width: Int,height: Int): RectF {
-        val scale=min(width.toFloat()/w,height.toFloat()/h)
-        val x=(width-w*scale)*.5f
-        val y=(height-h*scale)*.5f
-        return RectF(x,y,width-x,height-y)
+        val normal=min(width.toFloat()/w,height.toFloat()/h)
+        val scale=when {
+            zoomed -> max(normal*2f,width.toFloat()/w*1.5f)
+            height*2.7f<width -> width.toFloat()/w
+            else -> normal
+        }
+        fun edge(viewport: Int, size: Float, center: Float): Float =
+            if (size<=viewport) (viewport-size)/2f
+            else (viewport*.5f-size*center).coerceIn(viewport-size,0f)
+        val x=edge(width,w*scale,centerX)
+        val y=edge(height,h*scale,centerY)
+        return RectF(x,y,x+w*scale,y+h*scale)
+    }
+    fun center(x: Float,y: Float) { centerX=x/w; centerY=y/h }
+    fun pan(dx: Float,dy: Float,width: Int,height: Int) {
+        val r=fit(width,height)
+        centerX=((width*.5f-r.left-dx)/r.width()).coerceIn(0f,1f)
+        centerY=((height*.5f-r.top-dy)/r.height()).coerceIn(0f,1f)
     }
     @Synchronized fun release() { frame?.recycle(); frame=null }
 }
@@ -80,13 +100,23 @@ class DesktopView(context: Context, private val manager: SandboxManager) : Surfa
         manager.input { refresh() }
     }
     override fun surfaceChanged(h: SurfaceHolder,f: Int,w: Int,height: Int) {
+        buffer.center(x,y)
         buffer.present()
         manager.input { refresh() }
     }
     override fun surfaceDestroyed(h: SurfaceHolder) { if(buffer.output===h) buffer.output=null }
+    fun zoom(enabled: Boolean) {
+        buffer.center(x,y)
+        buffer.zoomed=enabled
+        buffer.present()
+    }
     fun keyboard() {
         requestFocus()
-        context.getSystemService(InputMethodManager::class.java)?.showSoftInput(this,InputMethodManager.SHOW_IMPLICIT)
+        val ime=context.getSystemService(InputMethodManager::class.java) ?: return
+        val visible=androidx.core.view.ViewCompat.getRootWindowInsets(this)
+            ?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime())==true
+        if (visible || height*2.7f<width) ime.hideSoftInputFromWindow(windowToken,0)
+        else ime.showSoftInput(this,InputMethodManager.SHOW_IMPLICIT)
     }
     override fun onCheckIsTextEditor()=true
     override fun onCreateInputConnection(info: EditorInfo): InputConnection {
@@ -217,11 +247,19 @@ class DesktopView(context: Context, private val manager: SandboxManager) : Surfa
             MotionEvent.ACTION_POINTER_DOWN -> {
                 multiple=true; removeCallbacks(contextMenu)
                 if(held) point(0)
+                lastX=(e.getX(0)+e.getX(1))/2f
                 held=false; scroll=0f; lastY=(e.getY(0)+e.getY(1))/2f
             }
             MotionEvent.ACTION_MOVE -> {
                 if (multiple && e.pointerCount>=2) {
                     val avg=(e.getY(0)+e.getY(1))/2f
+                    if (buffer.zoomed || height*2.7f<width) {
+                        val avgX=(e.getX(0)+e.getX(1))/2f
+                        buffer.pan(avgX-lastX,avg-lastY,width,height)
+                        lastX=avgX; lastY=avg
+                        buffer.present()
+                        return true
+                    }
                     scroll+=avg-lastY; lastY=avg
                     val threshold=resources.displayMetrics.density*20f
                     while(abs(scroll)>threshold) {
@@ -238,6 +276,10 @@ class DesktopView(context: Context, private val manager: SandboxManager) : Surfa
                             val factor=1.4f*buffer.w/width
                             x=(x+(e.x-lastX)*factor).coerceIn(0f,buffer.w-1f)
                             y=(y+(e.y-lastY)*factor).coerceIn(0f,buffer.h-1f)
+                            if (buffer.zoomed || height*2.7f<width) {
+                                buffer.center(x,y)
+                                buffer.present()
+                            }
                         } else absolute(e.x,e.y)
                         point(if(held) 1 else 0)
                         lastX=e.x; lastY=e.y

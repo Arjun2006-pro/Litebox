@@ -18,7 +18,8 @@ A touch-first Alpine Linux desktop for Android. The app bundles a Linux filesyst
 | Gesture or control | Effect |
 | --- | --- |
 | Tap, hold, drag | Left click, right click, drag with the left button |
-| Two fingers up or down | Scroll the window under the pointer |
+| Two fingers up or down | Scroll the window under the pointer in the fitted view |
+| Zoom and Fit | Magnify around the last tap or return to the whole desktop. Pan with two fingers while zoomed or when the keyboard crops the desktop |
 | Trackpad | Relative movement. Double-tap and drag to hold the left button |
 | Keyboard | Open or hide the Android keyboard |
 | Ctrl and Alt | Toggle modifiers for subsequent keystrokes. Tap again to release |
