@@ -1,0 +1,66 @@
+name: Android desktop smoke test
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['ci/**', '.github/workflows/emulator.yml', 'app/src/main/**']
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - uses: actions/cache/restore@v4
+        id: root
+        with:
+          path: |
+            app/src/emulator/assets
+            app/src/emulator/jniLibs
+          key: linux-emulator-v1-${{ hashFiles('guest/**', 'tools/**') }}
+      - name: Create test-only x86_64 runtime
+        if: steps.root.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y patchelf acl
+          bash tools/runtime.sh emulator
+      - uses: actions/cache/save@v4
+        if: steps.root.outputs.cache-hit != 'true'
+        with:
+          path: |
+            app/src/emulator/assets
+            app/src/emulator/jniLibs
+          key: linux-emulator-v1-${{ hashFiles('guest/**', 'tools/**') }}
+      - name: Compile for the emulator
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          gradle --no-daemon -PliteboxAbi=emulator :app:assembleDebug
+      - name: Enable KVM for the runner
+        run: |
+          command -v setfacl || sudo apt-get install -y acl
+          sudo setfacl -m "u:$USER:rw" /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          ram-size: 2048M
+          disk-size: 4096M
+          disable-animations: true
+          script: python3 ci/smoke.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-checks
+          path: smoke/*.png
+          if-no-files-found: ignore

@@ -4,7 +4,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 val arch = providers.gradleProperty("liteboxAbi").orElse("arm64").get()
-val abi = mapOf("arm64" to "arm64-v8a", "armv7" to "armeabi-v7a").getValue(arch)
+val abi = mapOf("arm64" to "arm64-v8a", "armv7" to "armeabi-v7a", "emulator" to "x86_64").getValue(arch)
 android {
     namespace = "dev.litebox"
     compileSdk = 35
